@@ -341,9 +341,9 @@ def object_stacked(
     robot_cfg: SceneEntityCfg,
     upper_object_cfg: SceneEntityCfg,
     lower_object_cfg: SceneEntityCfg,
-    xy_threshold: float = 0.05,
-    height_threshold: float = 0.005,
-    height_diff: float = 0.0468,
+    xy_threshold: float = 0.02,
+    height_threshold: float = 0.02,
+    height_diff: float = 0.060,
 ) -> torch.Tensor:
     """Check if an object is stacked by the specified robot."""
 
@@ -355,7 +355,7 @@ def object_stacked(
     height_dist = torch.linalg.vector_norm(pos_diff[:, 2:], dim=1)
     xy_dist = torch.linalg.vector_norm(pos_diff[:, :2], dim=1)
 
-    stacked = torch.logical_and(xy_dist < xy_threshold, (height_dist - height_diff) < height_threshold)
+    stacked = torch.logical_and(xy_dist < xy_threshold,torch.abs(height_dist - height_diff) < height_threshold)
 
     if hasattr(env.scene, "surface_grippers") and len(env.scene.surface_grippers) > 0:
         surface_gripper = env.scene.surface_grippers["surface_gripper"]

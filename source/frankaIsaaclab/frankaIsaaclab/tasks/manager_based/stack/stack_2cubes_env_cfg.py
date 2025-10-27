@@ -26,10 +26,19 @@ from .stack_env_cfg import StackEnvCfg
 from isaaclab.markers.config import FRAME_MARKER_CFG  # isort: skip
 from frankaIsaaclab.robots.franka import FRANKA_PANDA_CFG  # isort: skip
 
+DESIRED_CUBE1_SIZE = 0.0700 
+DESIRED_CUBE2_SIZE = 0.0500  
+MEASURED_BASE_SIZE = 0.047004  
+
+SCALE_CUBE1 = DESIRED_CUBE1_SIZE / MEASURED_BASE_SIZE   # ≈ 1.0637
+SCALE_CUBE2 = DESIRED_CUBE2_SIZE / MEASURED_BASE_SIZE   # ≈ 1.4898
+Z_CUBE1 = 0.5 * DESIRED_CUBE1_SIZE                      # 0.0350
+Z_CUBE2 = 0.5 * DESIRED_CUBE2_SIZE                      # 0.0250
+
 
 @configclass
 class EventCfg2Cubes:
-    """Configuration for events - 2 cubes version."""
+    """Configuration for events"""
 
     init_franka_arm_pose = EventTerm(
         func=franka_stack_events.set_default_joint_pose,
@@ -49,14 +58,24 @@ class EventCfg2Cubes:
         },
     )
 
-    # Only 2 cubes now!
-    randomize_cube_positions = EventTerm(
+    #Randomize different cube
+    randomize_cube1_pose = EventTerm(
         func=franka_stack_events.randomize_object_pose,
         mode="reset",
         params={
-            "pose_range": {"x": (0.4, 0.6), "y": (-0.10, 0.10), "z": (0.0203, 0.0203), "yaw": (-1.0, 1.0)},
+            "pose_range": {"x": (0.45, 0.60), "y": (-0.10, -0.05), "z": (Z_CUBE1, Z_CUBE1), "yaw": (-1.0, 1.0)},
             "min_separation": 0.1,
-            "asset_cfgs": [SceneEntityCfg("cube_1"), SceneEntityCfg("cube_2")],  # Only 2 cubes
+            "asset_cfgs": [SceneEntityCfg("cube_1")],
+        },
+    )
+
+    randomize_cube2_pose = EventTerm(
+        func=franka_stack_events.randomize_object_pose,
+        mode="reset",
+        params={
+            "pose_range": {"x": (0.40, 0.55), "y": (0.05, 0.10), "z": (Z_CUBE2, Z_CUBE2), "yaw": (-1.0, 1.0)},
+            "min_separation": 0.1,
+            "asset_cfgs": [SceneEntityCfg("cube_2")],
         },
     )
 
@@ -68,38 +87,55 @@ class RewardsCfg2Cubes:
     # Stage 1: Reach cube_2
     gripper_to_cube2 = RewTerm(
         func=mdp.gripper_distance_to_cube,
-        weight=1.0,
-        params={"cube_cfg": SceneEntityCfg("cube_2")},
-    )
-    
-    # Stage 2: Lift cube_2
+        weight=0.1,
+        params={
+            "cube_cfg": SceneEntityCfg("cube_2"),
+            "beta": 10.0,        
+        },
+    ) 
+
+    # Stage 2: Lift cube_2 
     lift_cube2 = RewTerm(
         func=mdp.cube_lift_reward,
-        weight=2.0,
-        params={"cube_cfg": SceneEntityCfg("cube_2"), "target_height": 0.15},
+        weight=1.5,
+        params={
+            "cube_cfg": SceneEntityCfg("cube_2"),
+            "target_clearance": 0.04,  # 0.005 margin
+            "cube_size": 0.05,
+        },
     )
-    
-    # Stage 3: Stack cube_2 on cube_1
-    stack_cube2_on_cube1 = RewTerm(
-        func=mdp.cube_stacking_reward,
-        weight=10.0,
+
+    # Stage 3: Align over cube_1
+    align_over_cube1 = RewTerm(
+        func=mdp.cube_align_reward,
+        weight=2.0,
         params={
             "upper_cube_cfg": SceneEntityCfg("cube_2"),
             "lower_cube_cfg": SceneEntityCfg("cube_1"),
+            "height_diff": 0.060,   
+            "beta": 10.0,
+            "use_lift_gate": True,
+            "min_clearance": 0.02,
+            "cube_size_upper": 0.05,
+        },
+    )
+
+    # Stage 4: Stack cube_1
+    stack_cube1 = RewTerm(
+        func=mdp.cube_stacking_reward,
+        weight=13.0,
+        params={
+            "upper_cube_cfg": SceneEntityCfg("cube_2"),
+            "lower_cube_cfg": SceneEntityCfg("cube_1"),
+            "ee_frame_cfg": SceneEntityCfg("ee_frame"),
+            "xy_threshold": 0.02,
+            "height_threshold": 0.02,
+            "height_diff": 0.060,
+            "gripper_far": 0.04,
         },
     )
     
-    # Bonus for success
-    success_bonus = RewTerm(
-        func=mdp.success_bonus_2cubes,
-        weight=1.0,
-    )
-    
-    # Penalties
-    action_rate_penalty = RewTerm(
-        func=mdp.action_rate_penalty,
-        weight=0.01,
-    )
+
 
 
 @configclass
@@ -121,72 +157,14 @@ class TerminationsCfg2Cubes:
     success = DoneTerm(func=mdp.two_cubes_stacked)
 
 
-# @configclass
-# class ObservationsCfg2Cubes:
-#     """Observation specifications for 2 cubes task."""
-#     from isaaclab.managers import ObservationGroupCfg as ObsGroup
-#     from isaaclab.managers import ObservationTermCfg as ObsTerm
 
-#     @configclass
-#     class PolicyCfg(ObsGroup):
-#         """Observations for policy group."""
-
-#         actions = ObsTerm(func=mdp.last_action)
-#         joint_pos = ObsTerm(func=mdp.joint_pos_rel)
-#         joint_vel = ObsTerm(func=mdp.joint_vel_rel)
-#         # Simplified object observations for 2 cubes
-#         cube_1_pos = ObsTerm(
-#             func=mdp.object_position_in_robot_root_frame,
-#             params={"object_cfg": SceneEntityCfg("cube_1")},
-#         )
-#         cube_2_pos = ObsTerm(
-#             func=mdp.object_position_in_robot_root_frame,
-#             params={"object_cfg": SceneEntityCfg("cube_2")},
-#         )
-#         eef_pos = ObsTerm(func=mdp.ee_frame_pos)
-#         eef_quat = ObsTerm(func=mdp.ee_frame_quat)
-#         gripper_pos = ObsTerm(func=mdp.gripper_pos)
-
-#         def __post_init__(self):
-#             self.enable_corruption = False
-#             self.concatenate_terms = True
-
-#     @configclass
-#     class SubtaskCfg(ObsGroup):
-#         """Observations for subtask tracking."""
-
-#         cube_2_grasped = ObsTerm(
-#             func=mdp.object_grasped,
-#             params={
-#                 "robot_cfg": SceneEntityCfg("robot"),
-#                 "ee_frame_cfg": SceneEntityCfg("ee_frame"),
-#                 "object_cfg": SceneEntityCfg("cube_2"),
-#             },
-#         )
-        
-#         cubes_stacked = ObsTerm(
-#             func=mdp.object_stacked,
-#             params={
-#                 "robot_cfg": SceneEntityCfg("robot"),
-#                 "upper_object_cfg": SceneEntityCfg("cube_2"),
-#                 "lower_object_cfg": SceneEntityCfg("cube_1"),
-#             },
-#         )
-
-#         def __post_init__(self):
-#             self.enable_corruption = False
-#             self.concatenate_terms = False
-
-#     # observation groups
-#     policy: PolicyCfg = PolicyCfg()
-#     subtask_terms: SubtaskCfg = SubtaskCfg()
 
 @configclass
 class ObservationsCfg2Cubes:
     """Observation specifications for 2 cubes task."""
     
     @configclass
-    class PolicyCfg(ObsGroup):  # Sử dụng ObsGroup đã import ở đầu file
+    class PolicyCfg(ObsGroup): 
         """Observations for policy group."""
 
         actions = ObsTerm(func=mdp.last_action)
@@ -213,7 +191,7 @@ class ObservationsCfg2Cubes:
             self.concatenate_terms = True
 
     @configclass
-    class SubtaskCfg(ObsGroup):  # Sử dụng ObsGroup đã import ở đầu file
+    class SubtaskCfg(ObsGroup): 
         """Observations for subtask tracking."""
 
         cube_2_grasped = ObsTerm(
@@ -251,7 +229,7 @@ class FrankaStack2CubesEnvCfg(StackEnvCfg):
         # post init of parent
         super().__post_init__()
 
-        # Override episode length - shorter for simpler task
+        # Override episode length
         self.episode_length_s = 20.0  # 20 seconds instead of 30
 
         # Set events for 2 cubes
@@ -263,7 +241,7 @@ class FrankaStack2CubesEnvCfg(StackEnvCfg):
         # Set terminations for 2 cubes
         self.terminations = TerminationsCfg2Cubes()
         
-        # Set observations for 2 cubes (optional - can use parent's)
+        # Set observations for 2 cubes
         self.observations = ObservationsCfg2Cubes()
 
         # Set Franka as robot
@@ -301,28 +279,27 @@ class FrankaStack2CubesEnvCfg(StackEnvCfg):
             disable_gravity=False,
         )
 
-        # ONLY 2 CUBES!
+        # Set each stacking cube determinstically
         self.scene.cube_1 = RigidObjectCfg(
             prim_path="{ENV_REGEX_NS}/Cube_1",
-            init_state=RigidObjectCfg.InitialStateCfg(pos=[0.5, -0.1, 0.0203], rot=[1, 0, 0, 0]),
+            init_state=RigidObjectCfg.InitialStateCfg(pos=[0.5, -0.1, Z_CUBE1], rot=[1, 0, 0, 0]),
             spawn=UsdFileCfg(
                 usd_path=f"{ISAAC_NUCLEUS_DIR}/Props/Blocks/blue_block.usd",
-                scale=(1.0, 1.0, 1.0),
+                scale=(SCALE_CUBE1, SCALE_CUBE1, SCALE_CUBE1),
                 rigid_props=cube_properties,
                 semantic_tags=[("class", "cube_1")],
             ),
         )
         self.scene.cube_2 = RigidObjectCfg(
             prim_path="{ENV_REGEX_NS}/Cube_2",
-            init_state=RigidObjectCfg.InitialStateCfg(pos=[0.5, 0.1, 0.0203], rot=[1, 0, 0, 0]),
+            init_state=RigidObjectCfg.InitialStateCfg(pos=[0.5, 0.1, Z_CUBE2], rot=[1, 0, 0, 0]),
             spawn=UsdFileCfg(
                 usd_path=f"{ISAAC_NUCLEUS_DIR}/Props/Blocks/red_block.usd",
-                scale=(1.0, 1.0, 1.0),
+                scale=(SCALE_CUBE2, SCALE_CUBE2, SCALE_CUBE2),
                 rigid_props=cube_properties,
                 semantic_tags=[("class", "cube_2")],
             ),
         )
-        # NO CUBE_3!
 
         # Listens to the required transforms
         marker_cfg = FRAME_MARKER_CFG.copy()

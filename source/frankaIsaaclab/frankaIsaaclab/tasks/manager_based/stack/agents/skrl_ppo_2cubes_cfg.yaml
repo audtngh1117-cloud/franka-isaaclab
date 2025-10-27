@@ -58,10 +58,10 @@ agent:
   experiment:
     directory: "franka_stack_2cubes"
     experiment_name: ""
-    write_interval: auto
-    checkpoint_interval: auto
+    write_interval: 5000
+    checkpoint_interval: 20000
 
 trainer:
   class: SequentialTrainer
-  timesteps: 2000000  # 2M timesteps (~31k iterations)
+  timesteps: 200000 
   environment_info: log

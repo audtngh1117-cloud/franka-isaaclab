@@ -97,9 +97,9 @@ def two_cubes_stacked(
     robot_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
     cube_1_cfg: SceneEntityCfg = SceneEntityCfg("cube_1"),
     cube_2_cfg: SceneEntityCfg = SceneEntityCfg("cube_2"),
-    xy_threshold: float = 0.04,
-    height_threshold: float = 0.005,
-    height_diff: float = 0.0468,
+    xy_threshold: float = 0.02,
+    height_threshold: float = 0.02,
+    height_diff: float = 0.060,
     atol=0.0001,
     rtol=0.0001,
 ):
@@ -117,7 +117,7 @@ def two_cubes_stacked(
     h_dist = torch.norm(pos_diff[:, 2:], dim=1)
 
     # Check cube positions
-    stacked = torch.logical_and(xy_dist < xy_threshold, h_dist - height_diff < height_threshold)
+    stacked = torch.logical_and(xy_dist < xy_threshold, torch.abs(h_dist - height_diff) < height_threshold)
     stacked = torch.logical_and(pos_diff[:, 2] < 0.0, stacked)
 
     # Check gripper is open
